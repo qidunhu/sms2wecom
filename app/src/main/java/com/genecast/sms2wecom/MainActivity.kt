@@ -55,9 +55,13 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val content = "【测试消息】\n短信转发配置成功，时间: ${System.currentTimeMillis()}"
+        val testButton = findViewById<Button>(R.id.btnTest)
+        testButton.isEnabled = false
         Thread {
             val ok = WebhookSender.post(webhook, content)
             runOnUiThread {
+                if (isDestroyed || isFinishing) return@runOnUiThread
+                testButton.isEnabled = true
                 Toast.makeText(this, if (ok) "发送成功，请查看企微群" else "发送失败，检查 URL 或网络", Toast.LENGTH_LONG).show()
             }
         }.start()
