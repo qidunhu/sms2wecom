@@ -17,15 +17,6 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Verify Android SDK
-        run: |
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          sdkmanager --list_installed | grep -E "platforms;android-34|build-tools;34" || true
-
-      - name: Install SDK platform if missing
-        run: |
-          sdkmanager "platforms;android-34" "build-tools;34.0.0"
-
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v3
         with:
