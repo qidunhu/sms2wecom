@@ -5,6 +5,13 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
+import android.content.IntentFilter
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.os.BatteryManager
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.os.Build
 import android.os.IBinder
 
@@ -20,7 +27,76 @@ class KeepAliveService : Service() {
         startForeground(NOTIFICATION_ID, buildNotification())
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
+    private val main = Handler(Looper.getMainLooper())
+    private var monitoring = false
+    private var threshold = 0
+    private var webhook = ""
+    private var generation = 0L
+    private var sending = false
+    private var retryAfter = 0L
+    private val batteryReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = checkBattery(intent)
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val configured = Prefs.batteryThreshold(this)
+        val destination = Prefs.getWebhook(this)
+        if (threshold != configured || webhook != destination) {
+            stopMonitoring()
+            threshold = configured
+            webhook = destination
+            if (threshold > 0 && webhook.isNotEmpty()) {
+                registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                monitoring = true
+            }
+        }
+        return START_STICKY
+    }
+
+    private fun checkBattery(intent: Intent) {
+        if (!monitoring || intent.action != Intent.ACTION_BATTERY_CHANGED) return
+        val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+        val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 0)
+        if (scale <= 0 || level !in 0..scale) return
+        val percent = (level.toLong() * 100 / scale).toInt()
+        if (percent > threshold) {
+            resetAttempt()
+            Prefs.setBatterySent(this, false)
+            return
+        }
+        if (sending || Prefs.batterySent(this) || SystemClock.elapsedRealtime() < retryAfter) return
+        sending = true
+        val attempt = generation
+        val destination = webhook
+        val message = "【低电量提醒】手机剩余电量 ${percent}%，提醒阈值 ${threshold}%。"
+        Thread {
+            val success = WebhookSender.post(destination, message)
+            main.post {
+                if (attempt != generation) return@post
+                sending = false
+                if (Prefs.batteryThreshold(this) != threshold || Prefs.getWebhook(this) != destination) return@post
+                if (success) Prefs.setBatterySent(this, true)
+                else retryAfter = SystemClock.elapsedRealtime() + 60_000
+            }
+        }.start()
+    }
+
+    private fun resetAttempt() {
+        generation++
+        sending = false
+        retryAfter = 0L
+    }
+
+    private fun stopMonitoring() {
+        resetAttempt()
+        if (monitoring) unregisterReceiver(batteryReceiver)
+        monitoring = false
+    }
+
+    override fun onDestroy() {
+        stopMonitoring()
+        super.onDestroy()
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 

@@ -8,8 +8,27 @@ object Prefs {
     private const val KEY_WEBHOOK = "webhook"
     private const val KEY_KEYWORDS = "keywords"
     private const val KEY_ENABLED = "enabled"
+    private const val BATTERY_THRESHOLD = "battery_threshold"
+    private const val BATTERY_SENT = "battery_sent"
 
     private fun sp(context: Context) = context.getSharedPreferences(NAME, Context.MODE_PRIVATE)
+
+    fun batteryThreshold(context: Context) = sp(context).getInt(BATTERY_THRESHOLD, 0)
+
+    fun configureBattery(context: Context, threshold: Int, webhook: String) {
+        if (threshold != batteryThreshold(context) || webhook != getWebhook(context)) {
+            sp(context).edit {
+                putInt(BATTERY_THRESHOLD, threshold)
+                remove(BATTERY_SENT)
+            }
+        }
+    }
+
+    fun batterySent(context: Context) = sp(context).getBoolean(BATTERY_SENT, false)
+
+    fun setBatterySent(context: Context, sent: Boolean) {
+        if (sent != batterySent(context)) sp(context).edit { putBoolean(BATTERY_SENT, sent) }
+    }
 
     fun getWebhook(context: Context): String = sp(context).getString(KEY_WEBHOOK, "") ?: ""
 

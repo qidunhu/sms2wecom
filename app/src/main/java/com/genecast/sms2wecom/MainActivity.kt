@@ -18,6 +18,7 @@ import androidx.core.content.ContextCompat
 class MainActivity : AppCompatActivity() {
     private lateinit var etWebhook: EditText
     private lateinit var etKeywords: EditText
+    private lateinit var etBatteryThreshold: EditText
     private lateinit var tvStatus: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -26,6 +27,10 @@ class MainActivity : AppCompatActivity() {
 
         etWebhook = findViewById(R.id.etWebhook)
         etKeywords = findViewById(R.id.etKeywords)
+        etBatteryThreshold = findViewById(R.id.etBatteryThreshold)
+        Prefs.batteryThreshold(this).takeIf { it > 0 }?.let {
+            etBatteryThreshold.setText(it.toString())
+        }
         tvStatus = findViewById(R.id.tvStatus)
 
         etWebhook.setText(Prefs.getWebhook(this))
@@ -42,8 +47,20 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun saveConfig() {
+        val input = etBatteryThreshold.text.toString().trim()
+        val threshold = input.toIntOrNull() ?: 0
+        if (input.isNotEmpty() && threshold !in 1..100) {
+            etBatteryThreshold.error = "请输入 1 到 100 的整数，或留空关闭提醒"
+            return
+        }
+        if (threshold > 0 && etWebhook.text.isBlank()) {
+            etWebhook.error = "请填写接收电量提醒的 Webhook URL"
+            return
+        }
+        Prefs.configureBattery(this, threshold, etWebhook.text.toString().trim())
         Prefs.setWebhook(this, etWebhook.text.toString())
         Prefs.setKeywords(this, etKeywords.text.toString())
+        startKeepAlive()
         Toast.makeText(this, "配置已保存", Toast.LENGTH_SHORT).show()
         refreshStatus()
     }

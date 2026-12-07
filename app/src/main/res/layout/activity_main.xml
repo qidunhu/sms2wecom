@@ -43,6 +43,19 @@
             android:hint="验证码,code"
             android:inputType="text" />
 
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:labelFor="@+id/etBatteryThreshold"
+            android:paddingTop="16dp"
+            android:text="低电量提醒（%，留空关闭）" />
+        <EditText
+            android:id="@id/etBatteryThreshold"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="1–100，例如 20"
+            android:inputType="number" />
+
         <Button
             android:id="@+id/btnSave"
             android:layout_width="match_parent"
