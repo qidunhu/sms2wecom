@@ -98,6 +98,6 @@ object WebhookSender {
 
     fun formatMessage(sender: String, body: String, timestamp: Long): String {
         val time = formatTime(timestamp)
-        return "【验证码转发】\n发送方: $sender\n时间: $time\n\n$body"
+        return "【验证码转发】\n发送方: $sender\n\n${body}--SMS2WeCom--$time"
     }
 }
