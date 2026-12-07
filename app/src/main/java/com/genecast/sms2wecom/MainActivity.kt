@@ -71,7 +71,8 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "请先填写 Webhook URL", Toast.LENGTH_SHORT).show()
             return
         }
-        val content = "【测试消息】\n短信转发配置成功，时间: ${System.currentTimeMillis()}"
+        val time = WebhookSender.formatTime(System.currentTimeMillis())
+        val content = "【测试消息】\n短信转发配置成功，时间: $time"
         val testButton = findViewById<Button>(R.id.btnTest)
         testButton.isEnabled = false
         Thread {

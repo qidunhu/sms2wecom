@@ -93,8 +93,11 @@ object WebhookSender {
         return "{\"msgtype\":\"text\",\"text\":{\"content\":\"$escaped\"}}"
     }
 
+    fun formatTime(timestamp: Long): String =
+        SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(timestamp))
+
     fun formatMessage(sender: String, body: String, timestamp: Long): String {
-        val time = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date(timestamp))
+        val time = formatTime(timestamp)
         return "【验证码转发】\n发送方: $sender\n时间: $time\n\n$body"
     }
 }
