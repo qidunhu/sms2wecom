@@ -59,7 +59,8 @@ class SmsNotifyListener : NotificationListenerService() {
         var sender = title.ifBlank { "短信通知" }
         var smsTime = System.currentTimeMillis()
         var logDetail = ""
-        var fp = "n|$smsTime|${body.take(60)}"
+        // 指纹必须稳定（不含当前时间），否则同一条通知重复 post 时永远判不了重
+        var fp = "n|${body.take(80).hashCode()}"
 
         // 系统对含验证码的通知会脱敏（******），这时回读短信库拿原文，转发真码
         if (Redaction.isMasked(body)) {
@@ -70,7 +71,8 @@ class SmsNotifyListener : NotificationListenerService() {
                 smsTime = original.date
                 fp = SmsStore.fingerprint(original)
                 logDetail = "通知被系统脱敏，已回读短信库原文。"
-                Prefs.markForwardedFp(this, fp)
+                // 不能在这里标记 fp：下面入队前的 isForwardedFp 会读到它，
+                // 导致本条被自己拦掉，通知与轮询两条通道都发不出去。
             } else {
                 logDetail = "通知内容被系统脱敏，短信库也读不到原文。"
             }
