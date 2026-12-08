@@ -40,6 +40,9 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnTest).setOnClickListener { testWebhook() }
         findViewById<Button>(R.id.btnPermissions).setOnClickListener { requestPermissions() }
         findViewById<Button>(R.id.btnBattery).setOnClickListener { openBatterySettings() }
+        findViewById<Button>(R.id.btnLog).setOnClickListener {
+            startActivity(Intent(this, LogActivity::class.java))
+        }
 
         refreshStatus()
         requestPermissionsIfNeeded()
@@ -123,13 +126,20 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        refreshStatus()
+    }
+
     private fun refreshStatus() {
         val smsOk = ContextCompat.checkSelfPermission(this, Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED
         val webhook = Prefs.getWebhook(this)
+        val (sent, failed) = ForwardLog.todayCounts(this)
         tvStatus.text = buildString {
             append("短信权限: ").append(if (smsOk) "已授予" else "未授予\n需要点击【申请权限】手动开启").append('\n')
             append("Webhook: ").append(if (webhook.isBlank()) "未配置" else "已配置 (${webhook.take(40)}...)").append('\n')
-            append("关键词: ").append(Prefs.getKeywords(this@MainActivity))
+            append("关键词: ").append(Prefs.getKeywords(this@MainActivity)).append('\n')
+            append("近 24 小时: 成功 ").append(sent).append(" 条 / 失败 ").append(failed).append(" 条")
         }
     }
 

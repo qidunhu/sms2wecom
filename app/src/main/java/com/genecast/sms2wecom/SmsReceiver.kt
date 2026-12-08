@@ -4,7 +4,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.provider.Telephony
-import android.telephony.SmsMessage
 import android.util.Log
 
 class SmsReceiver : BroadcastReceiver() {
@@ -17,11 +16,6 @@ class SmsReceiver : BroadcastReceiver() {
         if (!Prefs.isEnabled(context)) return
 
         val webhook = Prefs.getWebhook(context)
-        if (webhook.isBlank()) {
-            Log.w(TAG, "webhook not configured")
-            return
-        }
-
         val keywords = Prefs.getKeywords(context)
             .split(',', '，', '\n', ';', '；')
             .map { it.trim() }
@@ -32,14 +26,33 @@ class SmsReceiver : BroadcastReceiver() {
             val body = sms.messageBody ?: continue
             val sender = sms.displayOriginatingAddress ?: "未知号码"
 
-            val matched = if (keywords.isEmpty()) true
-            else keywords.any { body.contains(it, ignoreCase = true) }
+            val hitKeyword = if (keywords.isEmpty()) null
+            else keywords.firstOrNull { body.contains(it, ignoreCase = true) }
 
-            if (!matched) continue
+            if (keywords.isNotEmpty() && hitKeyword == null) {
+                ForwardLog.add(
+                    context, sms.timestampMillis, sender, body,
+                    ForwardLog.STATUS_SKIPPED, "未命中关键词，未转发"
+                )
+                continue
+            }
 
+            if (webhook.isBlank()) {
+                ForwardLog.add(
+                    context, sms.timestampMillis, sender, body,
+                    ForwardLog.STATUS_FAILED, "未配置 Webhook，未转发"
+                )
+                continue
+            }
+
+            val detail = if (hitKeyword == null) "未设置关键词，全部转发" else "命中关键词: $hitKeyword"
+            val logId = ForwardLog.add(
+                context, sms.timestampMillis, sender, body,
+                ForwardLog.STATUS_PENDING, detail
+            )
             val content = WebhookSender.formatMessage(sender, body, sms.timestampMillis)
-            WebhookSender.enqueue(context, webhook, content)
-            Log.d(TAG, "matched sms from $sender, queued")
+            WebhookSender.enqueue(context, webhook, content, logId)
+            Log.d(TAG, "matched sms from $sender, queued logId=$logId")
         }
     }
 }

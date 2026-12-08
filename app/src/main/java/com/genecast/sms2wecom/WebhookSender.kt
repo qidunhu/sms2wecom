@@ -23,11 +23,30 @@ object WebhookSender {
     private var workerThread: Thread? = null
     private val lock = Any()
 
-    private data class PendingMessage(val webhook: String, val content: String)
+    private data class PendingMessage(
+        val webhook: String,
+        val content: String,
+        val logId: Long,
+        val onResult: ((Boolean) -> Unit)? = null
+    )
 
-    fun enqueue(context: Context, webhook: String, content: String) {
+    fun enqueue(context: Context, webhook: String, content: String, logId: Long = 0L) {
         if (webhook.isBlank()) return
-        queue.offer(PendingMessage(webhook, content))
+        val appContext = context.applicationContext
+        val callback: ((Boolean) -> Unit)? = if (logId > 0L) {
+            val cb: (Boolean) -> Unit = { ok ->
+                ForwardLog.update(
+                    appContext,
+                    logId,
+                    if (ok) ForwardLog.STATUS_SENT else ForwardLog.STATUS_FAILED,
+                    if (ok) "" else "HTTP 请求失败或被企微拒绝"
+                )
+            }
+            cb
+        } else {
+            null
+        }
+        queue.offer(PendingMessage(webhook, content, logId, callback))
         startWorker()
     }
 
@@ -40,6 +59,11 @@ object WebhookSender {
                     waitForSlot()
                     val ok = post(msg.webhook, msg.content)
                     Log.d(TAG, "forward result=$ok")
+                    try {
+                        msg.onResult?.invoke(ok)
+                    } catch (e: Exception) {
+                        Log.e(TAG, "log update failed", e)
+                    }
                 }
             }.apply { isDaemon = true; name = "webhook-sender"; start() }
         }

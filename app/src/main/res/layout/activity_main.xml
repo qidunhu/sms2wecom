@@ -81,6 +81,12 @@
             android:layout_height="wrap_content"
             android:text="设置电池不优化（小米必做）" />
 
+        <Button
+            android:id="@+id/btnLog"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="查看转发记录" />
+
         <TextView
             android:id="@+id/tvStatus"
             android:layout_width="match_parent"
