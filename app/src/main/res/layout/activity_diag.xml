@@ -43,6 +43,12 @@
             android:text="复制诊断信息" />
 
         <Button
+            android:id="@+id/btnPushSelfCheck"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="推送自检信息到企微（无需解锁查看）" />
+
+        <Button
             android:id="@+id/btnClearUnknown"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
