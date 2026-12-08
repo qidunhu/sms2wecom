@@ -7,7 +7,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import android.provider.Telephony
 import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
@@ -55,7 +54,8 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnDiag).setOnClickListener {
             startActivity(Intent(this, DiagActivity::class.java))
         }
-        findViewById<Button>(R.id.btnSetDefaultSms).setOnClickListener { requestDefaultSms() }
+        findViewById<Button>(R.id.btnOtpPermission).setOnClickListener { openOtpPermission() }
+        findViewById<Button>(R.id.btnRestoreDefaultSms).setOnClickListener { restoreDefaultSms() }
 
         refreshStatus()
         requestPermissionsIfNeeded()
@@ -133,19 +133,25 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * 引导用户把本应用设为默认短信应用。
-     * 设为默认后才能收到 SMS_DELIVER —— 短信到达 Telephony 层的第一手广播，
-     * 早于通知脱敏与短信库权限过滤，可拿到未脱敏的验证码原文，且不需要解锁手机。
+     * 直达厂商权限编辑器，开启「读取通知类短信」。
+     * 这是验证码能否拿到原文的唯一闸门：未授权时短信库里就是星号，
+     * 广播 / 通知监听 / 短信库轮询三条通道拿到的都是脱敏内容。
      */
-    private fun requestDefaultSms() {
-        try {
-            val intent = Intent(Telephony.Sms.Intents.ACTION_CHANGE_DEFAULT).apply {
-                putExtra(Telephony.Sms.Intents.EXTRA_PACKAGE_NAME, packageName)
-            }
-            startActivity(intent)
-        } catch (e: Exception) {
-            Toast.makeText(this, "无法打开默认短信应用设置：${e.message}", Toast.LENGTH_LONG).show()
+    private fun openOtpPermission() {
+        if (!OtpPermission.openEditor(this)) {
+            Toast.makeText(this, "无法打开权限设置，请手动进入 设置→应用管理→本应用→其他权限", Toast.LENGTH_LONG).show()
+            return
         }
+        Toast.makeText(this, "找到「其他权限」→ 允许「读取通知类短信」", Toast.LENGTH_LONG).show()
+    }
+
+    /** 旧版把本应用设成默认短信应用会导致系统不写库，这里改回系统信息 App。 */
+    private fun restoreDefaultSms() {
+        if (!OtpPermission.restoreDefaultSms(this)) {
+            Toast.makeText(this, "无法打开默认短信应用设置", Toast.LENGTH_SHORT).show()
+            return
+        }
+        Toast.makeText(this, "请选择系统自带的「信息 / 短信」App", Toast.LENGTH_LONG).show()
     }
 
     private fun startKeepAlive() {
@@ -169,10 +175,11 @@ class MainActivity : AppCompatActivity() {
         val bcastLast = Prefs.broadcastLast(this)
         val notifyAccess = NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)
         val isDefault = SmsReceiver.isDefaultSmsApp(this)
+        val check = OtpPermission.selfCheck(this)
         tvStatus.text = buildString {
             append("短信权限: ").append(if (smsOk) "已授予" else "未授予\n需要点击【申请权限】手动开启").append('\n')
-            append("默认短信应用: ").append(if (isDefault) "已设为（可拿到未脱敏原文）" else "否 ← 点下方【设为默认短信应用】").append('\n')
-            append("小米「读取通知类短信」: 需在 设置→应用管理→本应用→其他权限 里允许").append('\n')
+            append("验证码权限自检: ").append(check.detail).append('\n')
+            append("默认短信应用: ").append(if (isDefault) "本应用 ← 请点【②】改回系统信息 App" else "系统信息 App（正确）").append('\n')
             append("Webhook: ").append(if (webhook.isBlank()) "未配置" else "已配置 (${webhook.take(40)}...)").append('\n')
             append("关键词: ").append(Prefs.getKeywords(this@MainActivity)).append('\n')
             append("短信到达: ").append(if (bcastCount == 0) "从未收到" else "已收到 $bcastCount 次")

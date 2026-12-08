@@ -34,7 +34,7 @@
             android:id="@+id/btnAppSettings"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="打开本应用系统设置" />
+            android:text="一键开启「读取通知类短信」权限" />
 
         <Button
             android:id="@+id/btnCopyDiag"

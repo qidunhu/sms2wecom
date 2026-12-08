@@ -20,7 +20,7 @@ import java.util.Locale
 /**
  * 诊断页：判断短信为什么没转发。
  * 1) 权限 / 通知使用权 / 广播是否真的到达本应用
- * 2) 直接读系统短信库，确认那条消息到底是不是短信（5G消息不进短信库）
+ * 2) 通过短信库里验证码是否被脱敏，判断「读取通知类短信」是否授权
  * 3) 对库里任意一条短信手动补发
  */
 class DiagActivity : AppCompatActivity() {
@@ -41,7 +41,7 @@ class DiagActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnNotifAccess).setOnClickListener {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         }
-        findViewById<Button>(R.id.btnAppSettings).setOnClickListener { openAppSettings() }
+        findViewById<Button>(R.id.btnAppSettings).setOnClickListener { openOtpPermission() }
         findViewById<Button>(R.id.btnCopyDiag).setOnClickListener { copyDiag() }
         findViewById<Button>(R.id.btnPushSelfCheck).setOnClickListener { pushSelfCheck() }
         findViewById<Button>(R.id.btnClearUnknown).setOnClickListener {
@@ -65,19 +65,28 @@ class DiagActivity : AppCompatActivity() {
         val notifyAccess = NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)
         val count = Prefs.broadcastCount(this)
         val last = Prefs.broadcastLast(this)
+        val otpCheck = OtpPermission.selfCheck(this@DiagActivity)
+        val isDefault = SmsReceiver.isDefaultSmsApp(this)
 
         val unknown = Prefs.unknownNotify(this)
         tvDiag.text = buildString {
             append("短信权限(RECEIVE_SMS): ").append(if (smsPerm) "已授予" else "未授予 ← 收不到任何短信").append('\n')
             append("读取短信(READ_SMS): ").append(if (readPerm) "已授予" else "未授予").append('\n')
-            append("通知使用权: ").append(if (notifyAccess) "已开启" else "未开启 ← 5G消息只能走这条").append('\n')
+            append("验证码权限自检: ").append(otpCheck.detail).append('\n')
+            if (otpCheck.level == OtpPermission.Level.MASKED) {
+                append("\n👉 结论：短信库里的验证码是星号，本应用读到的是脱敏内容。\n")
+                append("   点下方【一键开启…】→ 其他权限 → 允许「读取通知类短信」。\n")
+                append("   华为/OPPO/vivo：到系统「信息」App 设置里关闭「验证码安全保护」。\n")
+                append("   授权后锁屏也能读到原文，不需要解锁手机。\n")
+            }
+            append("默认短信应用: ").append(if (isDefault) "本应用 ← 请回主界面点【②】改回系统信息 App" else "系统信息 App（正确）").append('\n')
+            append("通知使用权: ").append(if (notifyAccess) "已开启" else "未开启").append('\n')
             append("短信广播已到达: ").append(count).append(" 次")
             if (last > 0) append("，最后一次 ").append(timeFormat.format(Date(last)))
             append('\n')
             if (count == 0) {
-                append("\n👉 广播 0 次说明短信广播根本没到本应用：\n")
-                append("   · 系统权限未开（设置→应用管理→本应用→权限→短信）\n")
-                append("   · 或该消息是 5G消息/RCS，不发短信广播 → 请开启通知使用权\n")
+                append("\n👉 广播 0 次：验证码类短信在部分 ROM 上不向未授权应用发广播，\n")
+                append("   先解决上面的「读取通知类短信」权限，再看短信库轮询能否捞到。\n")
             }
             append("\n关键词: ").append(Prefs.getKeywords(this@DiagActivity))
             val extra = Prefs.getExtraPkgs(this@DiagActivity)
@@ -85,12 +94,12 @@ class DiagActivity : AppCompatActivity() {
 
             val latestMsg = SmsStore.latestWithin(this@DiagActivity, 600_000)
             if (latestMsg == null) {
-                append("\n短信库近 10 分钟: 无新记录 ← 通知里的消息没进短信库，无法回读原文")
+                append("\n短信库近 10 分钟: 无新记录")
             } else {
                 append("\n短信库最新: ").append(timeFormat.format(Date(latestMsg.date)))
                     .append(' ').append(latestMsg.address)
                     .append(' ').append(latestMsg.body.take(30))
-                if (Redaction.isMasked(latestMsg.body)) append("（也是脱敏内容）")
+                if (Redaction.isMasked(latestMsg.body)) append("（脱敏内容）")
             }
 
             if (unknown.isEmpty()) {
@@ -158,10 +167,10 @@ class DiagActivity : AppCompatActivity() {
         }
         val rows = queryInbox(30)
         if (rows.isEmpty()) {
-            container.addView(hint("短信库中读不到最近消息。\n若这条消息在短信应用里能看到，说明它是 5G消息（不走短信库、不发短信广播），请开启通知使用权走兜底通道。"))
+            container.addView(hint("短信库中读不到最近消息。请检查读取短信权限与「读取通知类短信」权限。"))
             return
         }
-        container.addView(hint("系统短信库最近 ${rows.size} 条（不在列表里 = 不是普通短信）："))
+        container.addView(hint("系统短信库最近 ${rows.size} 条（带 ← 脱敏 的说明权限未开）："))
         for (r in rows) {
             container.addView(buildRow(r))
         }
@@ -233,7 +242,7 @@ class DiagActivity : AppCompatActivity() {
             setTextColor(0xFF555555.toInt())
         })
         layout.addView(TextView(this).apply {
-            text = r.body.take(120)
+            text = r.body.take(120) + if (Redaction.isMasked(r.body)) "  ← 脱敏" else ""
             textSize = 13f
         })
         layout.addView(android.view.View(this).apply {
@@ -261,10 +270,11 @@ class DiagActivity : AppCompatActivity() {
     private fun granted(perm: String) =
         ContextCompat.checkSelfPermission(this, perm) == PackageManager.PERMISSION_GRANTED
 
-    private fun openAppSettings() {
-        startActivity(
-            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
-                .setData(Uri.parse("package:$packageName"))
-        )
+    private fun openOtpPermission() {
+        if (!OtpPermission.openEditor(this)) {
+            Toast.makeText(this, "无法打开权限设置，请手动进入 设置→应用管理→本应用→其他权限", Toast.LENGTH_LONG).show()
+            return
+        }
+        Toast.makeText(this, "找到「其他权限」→ 允许「读取通知类短信」", Toast.LENGTH_LONG).show()
     }
 }

@@ -107,10 +107,16 @@
             android:text="诊断与补发（收不到短信时用）" />
 
         <Button
-            android:id="@+id/btnSetDefaultSms"
+            android:id="@+id/btnOtpPermission"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="设为默认短信应用（拿到未脱敏验证码）" />
+            android:text="① 开启「读取通知类短信」权限（关键）" />
+
+        <Button
+            android:id="@+id/btnRestoreDefaultSms"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="② 恢复系统短信应用为默认（旧版设过的必点）" />
 
         <TextView
             android:id="@+id/tvStatus"
@@ -126,6 +132,6 @@
             android:paddingTop="24dp"
             android:textSize="12sp"
             android:textColor="#888888"
-            android:text="无人值守必做：1) 权限里允许短信（读取+接收）；2) 自启动开启、电池不优化；3) 通知使用权开启；4) 小米在 设置→应用管理→本应用→其他权限 里允许「读取通知类短信」（不是短信App里的开关）；5) 点上方【设为默认短信应用】，走 SMS_DELIVER 拿未脱敏原文，锁屏也无需解锁。设为默认后本应用会自动把短信写入系统短信库，不影响在短信App里查看。" />
+            android:text="关键一步：小米 / HyperOS 没有全局「关闭验证码保护」开关，验证码保护是按应用授权的。点【①】直达权限页 → 其他权限 → 允许「读取通知类短信」；完成后本应用读到的就是未脱敏原文，锁屏也不需要解锁。华为 / OPPO / vivo 则到系统「信息」App 设置里关闭「验证码安全保护」。旧版若把本应用设成了默认短信应用，请点【②】改回系统信息 App，让系统正常写库。其余：自启动开启、电池不优化、通知使用权开启。" />
     </LinearLayout>
 </ScrollView>
