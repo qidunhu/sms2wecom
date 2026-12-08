@@ -14,6 +14,8 @@ object Prefs {
     private const val BCAST_LAST = "bcast_last"
     private const val LAST_FWD_BODY = "last_fwd_body"
     private const val LAST_FWD_TS = "last_fwd_ts"
+    private const val EXTRA_PKGS = "extra_pkgs"
+    private const val UNKNOWN_NOTIFY = "unknown_notify"
 
     private fun sp(context: Context) = context.getSharedPreferences(NAME, Context.MODE_PRIVATE)
 
@@ -89,4 +91,59 @@ object Prefs {
 
     private fun normalize(s: String): String =
         s.replace(Regex("[\\s\\u3000]+"), "").take(120)
+
+    // ---- 额外监听的通知包名：5G消息/RCS 可能由非短信包发出 ----
+
+    fun getExtraPkgs(context: Context): String = sp(context).getString(EXTRA_PKGS, "") ?: ""
+
+    fun setExtraPkgs(context: Context, value: String) {
+        sp(context).edit { putString(EXTRA_PKGS, value.trim()) }
+    }
+
+    // ---- 未识别通知：命中关键词但包名不在白名单，记录下来供排查 ----
+
+    fun noteUnknownNotify(context: Context, pkg: String, title: String, preview: String) {
+        val s = sp(context)
+        val array = try {
+            org.json.JSONArray(s.getString(UNKNOWN_NOTIFY, null) ?: "[]")
+        } catch (e: Exception) {
+            org.json.JSONArray()
+        }
+        // 同包名只保留最新一条
+        val merged = org.json.JSONArray()
+        merged.put(
+            org.json.JSONObject().apply {
+                put("ts", System.currentTimeMillis())
+                put("pkg", pkg)
+                put("title", title.take(40))
+                put("preview", preview.take(60))
+            }
+        )
+        for (i in 0 until array.length()) {
+            val o = array.getJSONObject(i)
+            if (o.optString("pkg") == pkg) continue
+            if (merged.length() >= 8) break
+            merged.put(o)
+        }
+        s.edit { putString(UNKNOWN_NOTIFY, merged.toString()) }
+    }
+
+    fun unknownNotify(context: Context): List<String> {
+        val s = sp(context)
+        val array = try {
+            org.json.JSONArray(s.getString(UNKNOWN_NOTIFY, null) ?: "[]")
+        } catch (e: Exception) {
+            return emptyList()
+        }
+        val result = mutableListOf<String>()
+        for (i in 0 until array.length()) {
+            val o = array.getJSONObject(i)
+            result.add("${o.optString("pkg")} ｜ ${o.optString("title")}: ${o.optString("preview")}")
+        }
+        return result
+    }
+
+    fun clearUnknownNotify(context: Context) {
+        sp(context).edit { remove(UNKNOWN_NOTIFY) }
+    }
 }
