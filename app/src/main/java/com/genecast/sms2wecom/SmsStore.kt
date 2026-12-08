@@ -59,7 +59,14 @@ object SmsStore {
         val webhook = Prefs.getWebhook(context)
         if (webhook.isBlank()) return
 
-        val msg = latestWithin(context, 120_000) ?: return
+        // 窗口 10 分钟：即使短信库写入有延迟、或前台服务刚重启，也能把新短信捞出来。
+        // 逐条判断 + 24 小时行指纹去重，不会把同一条反复转发。
+        val since = System.currentTimeMillis() - 600_000
+        val msgs = recent(context, 10).filter { it.date >= since }
+        for (msg in msgs) handle(context, webhook, msg)
+    }
+
+    private fun handle(context: Context, webhook: String, msg: Msg) {
         if (msg.body.isBlank()) return
         if (Redaction.isMasked(msg.body)) return
 
