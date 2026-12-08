@@ -13,6 +13,9 @@ class SmsReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) return
+
+        // 先记下广播已到达：用于区分"权限/ROM 拦截"和"关键词不匹配"
+        Prefs.noteBroadcast(context)
         if (!Prefs.isEnabled(context)) return
 
         val webhook = Prefs.getWebhook(context)
@@ -45,10 +48,16 @@ class SmsReceiver : BroadcastReceiver() {
                 continue
             }
 
+            if (Prefs.isDuplicate(context, body)) {
+                Log.d(TAG, "duplicate sms skipped (notification path already forwarded)")
+                continue
+            }
+            Prefs.markForwarded(context, body)
+
             val detail = if (hitKeyword == null) "未设置关键词，全部转发" else "命中关键词: $hitKeyword"
             val logId = ForwardLog.add(
                 context, sms.timestampMillis, sender, body,
-                ForwardLog.STATUS_PENDING, detail
+                ForwardLog.STATUS_PENDING, "$detail（来源: 短信广播）"
             )
             val content = WebhookSender.formatMessage(sender, body, sms.timestampMillis)
             WebhookSender.enqueue(context, webhook, content, logId)
