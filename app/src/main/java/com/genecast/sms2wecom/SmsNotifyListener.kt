@@ -43,7 +43,7 @@ class SmsNotifyListener : NotificationListenerService() {
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty().trim()
 
         // 通知里的正文可能被拆到 BIG_TEXT / TEXT_LINES / TEXT 三处，全部合并后再匹配
-        val body = buildString {
+        val rawBody = buildString {
             extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.forEach { line ->
                 val s = line?.toString()?.trim().orEmpty()
                 if (s.isNotEmpty() && !contains(s)) append(s).append('\n')
@@ -53,7 +53,28 @@ class SmsNotifyListener : NotificationListenerService() {
             val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim()
             if (!text.isNullOrEmpty() && !contains(text)) append(text).append('\n')
         }.trim()
-        if (body.isEmpty()) return
+        if (rawBody.isEmpty()) return
+
+        var body = Redaction.cleanNotificationBody(rawBody)
+        var sender = title.ifBlank { "短信通知" }
+        var smsTime = System.currentTimeMillis()
+        var logDetail = ""
+        var fp = "n|$smsTime|${body.take(60)}"
+
+        // 系统对含验证码的通知会脱敏（******），这时回读短信库拿原文，转发真码
+        if (Redaction.isMasked(body)) {
+            val original = SmsStore.latestWithin(this, 180_000)
+            if (original != null && original.body.isNotBlank() && !Redaction.isMasked(original.body)) {
+                body = original.body
+                sender = original.address.ifBlank { sender }
+                smsTime = original.date
+                fp = SmsStore.fingerprint(original)
+                logDetail = "通知被系统脱敏，已回读短信库原文。"
+                Prefs.markForwardedFp(this, fp)
+            } else {
+                logDetail = "通知内容被系统脱敏，短信库也读不到原文。"
+            }
+        }
 
         val keywordRaw = Prefs.getKeywords(this)
         val keywords = KeywordMatcher.parse(keywordRaw)
@@ -78,24 +99,38 @@ class SmsNotifyListener : NotificationListenerService() {
         val webhook = Prefs.getWebhook(this)
         if (webhook.isBlank()) return
 
-        if (Prefs.isDuplicate(this, body)) {
+        if (Prefs.isForwardedFp(this, fp) || Prefs.isDuplicate(this, body)) {
             Log.d(TAG, "notification duplicate skipped")
             return
         }
+        Prefs.markForwardedFp(this, fp)
         Prefs.markForwarded(this, body)
 
-        val sender = title.ifBlank { "短信通知" }
-        val detailText = if (hitKeyword == null) {
-            "未设置关键词，全部转发（来源: 通知监听）"
-        } else {
-            "命中关键词: $hitKeyword（来源: 通知监听）"
+        // 正文仍是星号说明拿不到真码，转发出去对同事没用，只记录不发送
+        if (Redaction.isMasked(body)) {
+            ForwardLog.add(
+                this, smsTime, sender, body,
+                ForwardLog.STATUS_FAILED,
+                "通知内容被系统脱敏（验证码变成*），短信库也读不到原文，未转发。请关闭「验证码安全保护」并在锁屏通知里选「显示全部通知内容」"
+            )
+            Log.d(TAG, "masked notification not forwarded")
+            return
+        }
+
+        val detailText = buildString {
+            if (hitKeyword == null) append("未设置关键词，全部转发") else append("命中关键词: ").append(hitKeyword)
+            append("（来源: 通知监听）")
+            if (logDetail.isNotBlank()) append("（").append(logDetail).append("）")
         }
         val logId = ForwardLog.add(
-            this, System.currentTimeMillis(), sender, body,
+            this, smsTime, sender, body,
             ForwardLog.STATUS_PENDING, detailText
         )
-        val content = WebhookSender.formatMessage(sender, body, System.currentTimeMillis())
-        WebhookSender.enqueue(this, webhook, content, logId)
+        WebhookSender.enqueue(
+            this, webhook,
+            WebhookSender.formatMessage(sender, body, smsTime),
+            logId
+        )
         Log.d(TAG, "notification forwarded from $pkg, logId=$logId")
     }
 }
