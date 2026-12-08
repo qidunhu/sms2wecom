@@ -36,6 +36,18 @@
             android:layout_height="wrap_content"
             android:text="打开本应用系统设置" />
 
+        <Button
+            android:id="@+id/btnCopyDiag"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="复制诊断信息" />
+
+        <Button
+            android:id="@+id/btnClearUnknown"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="清空未识别通知记录" />
+
         <LinearLayout
             android:id="@+id/inboxContainer"
             android:layout_width="match_parent"
