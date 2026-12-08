@@ -69,15 +69,16 @@ object Prefs {
     fun broadcastLast(context: Context) = sp(context).getLong(BCAST_LAST, 0L)
 
     /**
-     * 短信广播与通知监听两条链路可能同时命中同一条消息，
-     * 这里用 30 秒内的内容指纹去重，避免重复转发。
+     * 短信广播、通知监听、短信库轮询三条链路可能同时命中同一条消息。
+     * 窗口需覆盖轮询窗口里"广播先转发、轮询稍后才看到"的间隔，
+     * 与 24 小时行指纹配合，避免重复转发。
      */
     fun isDuplicate(context: Context, text: String): Boolean {
         val s = sp(context)
         val lastBody = s.getString(LAST_FWD_BODY, "") ?: ""
         val lastTs = s.getLong(LAST_FWD_TS, 0L)
         if (lastBody.isBlank()) return false
-        if (System.currentTimeMillis() - lastTs > 30_000) return false
+        if (System.currentTimeMillis() - lastTs > 180_000) return false
         val a = normalize(lastBody)
         val b = normalize(text)
         return a.contains(b) || b.contains(a)
@@ -128,7 +129,7 @@ object Prefs {
     }
 
     private fun normalize(s: String): String =
-        s.replace(Regex("[\\s\\u3000]+"), "").take(120)
+        s.replace(Regex("[\\s\\u3000]+"), "").take(300)
 
     // ---- 额外监听的通知包名：5G消息/RCS 可能由非短信包发出 ----
 
