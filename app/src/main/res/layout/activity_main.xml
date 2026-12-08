@@ -46,6 +46,19 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:labelFor="@+id/etExtraPkgs"
+            android:paddingTop="16dp"
+            android:text="额外监听的通知包名（可选，逗号分隔）" />
+        <EditText
+            android:id="@+id/etExtraPkgs"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="5G消息包名，例如 com.android.mms"
+            android:inputType="text" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
             android:labelFor="@+id/etBatteryThreshold"
             android:paddingTop="16dp"
             android:text="低电量提醒（%，留空关闭）" />
