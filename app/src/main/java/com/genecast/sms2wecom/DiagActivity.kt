@@ -42,6 +42,12 @@ class DiagActivity : AppCompatActivity() {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         }
         findViewById<Button>(R.id.btnAppSettings).setOnClickListener { openAppSettings() }
+        findViewById<Button>(R.id.btnCopyDiag).setOnClickListener { copyDiag() }
+        findViewById<Button>(R.id.btnClearUnknown).setOnClickListener {
+            Prefs.clearUnknownNotify(this)
+            render()
+            Toast.makeText(this, "已清空", Toast.LENGTH_SHORT).show()
+        }
         render()
     }
 
@@ -59,6 +65,7 @@ class DiagActivity : AppCompatActivity() {
         val count = Prefs.broadcastCount(this)
         val last = Prefs.broadcastLast(this)
 
+        val unknown = Prefs.unknownNotify(this)
         tvDiag.text = buildString {
             append("短信权限(RECEIVE_SMS): ").append(if (smsPerm) "已授予" else "未授予 ← 收不到任何短信").append('\n')
             append("读取短信(READ_SMS): ").append(if (readPerm) "已授予" else "未授予").append('\n')
@@ -72,9 +79,30 @@ class DiagActivity : AppCompatActivity() {
                 append("   · 或该消息是 5G消息/RCS，不发短信广播 → 请开启通知使用权\n")
             }
             append("\n关键词: ").append(Prefs.getKeywords(this@DiagActivity))
+            val extra = Prefs.getExtraPkgs(this@DiagActivity)
+            if (extra.isNotBlank()) append("\n额外监听包名: ").append(extra)
+            if (unknown.isEmpty()) {
+                append("\n未识别通知: 无")
+            } else {
+                append("\n未识别通知（命中关键词但包名不在白名单，可把包名填到主界面）：")
+                for (u in unknown) append("\n  · ").append(u)
+            }
         }
+        diagText = tvDiag.text.toString()
 
         renderInbox(readPerm)
+    }
+
+    private var diagText: String = ""
+
+    private fun copyDiag() {
+        val rows = queryInbox(10).joinToString("\n") {
+            "${timeFormat.format(Date(it.date))} ${it.address} ${it.body.take(50)}"
+        }
+        val full = "$diagText\n\n短信库最近 10 条:\n$rows"
+        val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        cm.setPrimaryClip(android.content.ClipData.newPlainText("sms2wecom-diag", full))
+        Toast.makeText(this, "诊断信息已复制，可直接粘贴发送", Toast.LENGTH_SHORT).show()
     }
 
     private fun renderInbox(readPerm: Boolean) {
