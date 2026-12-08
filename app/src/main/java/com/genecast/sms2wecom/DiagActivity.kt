@@ -43,6 +43,7 @@ class DiagActivity : AppCompatActivity() {
         }
         findViewById<Button>(R.id.btnAppSettings).setOnClickListener { openAppSettings() }
         findViewById<Button>(R.id.btnCopyDiag).setOnClickListener { copyDiag() }
+        findViewById<Button>(R.id.btnPushSelfCheck).setOnClickListener { pushSelfCheck() }
         findViewById<Button>(R.id.btnClearUnknown).setOnClickListener {
             Prefs.clearUnknownNotify(this)
             render()
@@ -114,6 +115,39 @@ class DiagActivity : AppCompatActivity() {
         val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
         cm.setPrimaryClip(android.content.ClipData.newPlainText("sms2wecom-diag", full))
         Toast.makeText(this, "诊断信息已复制，可直接粘贴发送", Toast.LENGTH_SHORT).show()
+    }
+
+    /**
+     * 把权限状态 + 短信库原文推送到企微群。
+     * 手机长期无人值守时，不用解锁翻看 App 界面，在电脑上就能判断
+     * "短信库里到底有没有未脱敏的真码"。
+     */
+    private fun pushSelfCheck() {
+        val webhook = Prefs.getWebhook(this)
+        if (webhook.isBlank()) {
+            Toast.makeText(this, "请先在主界面配置 Webhook 并保存", Toast.LENGTH_LONG).show()
+            return
+        }
+        val rows = queryInbox(5)
+        val content = buildString {
+            append("【短信转发自检】").append('\n')
+            append(timeFormat.format(Date())).append('\n')
+            append(diagText).append("\n\n")
+            append("短信库最近 ").append(rows.size).append(" 条原文：\n")
+            if (rows.isEmpty()) {
+                append("（读不到：无 READ_SMS 权限，或该消息不是普通短信）")
+            } else {
+                for (r in rows) {
+                    append(timeFormat.format(Date(r.date))).append(' ')
+                        .append(r.address).append('\n')
+                        .append(r.body.take(200))
+                    if (Redaction.isMasked(r.body)) append("  ← 脱敏")
+                    append('\n')
+                }
+            }
+        }.take(1800)
+        WebhookSender.enqueue(this, webhook, content)
+        Toast.makeText(this, "自检信息已推送到企微群", Toast.LENGTH_SHORT).show()
     }
 
     private fun renderInbox(readPerm: Boolean) {
