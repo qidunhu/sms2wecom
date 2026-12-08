@@ -11,8 +11,8 @@ android {
         applicationId = "com.genecast.sms2wecom"
         minSdk = 23
         targetSdk = 34
-        versionCode = 6
-        versionName = "1.5"
+        versionCode = 7
+        versionName = "1.6"
     }
 
     buildTypes {
