@@ -81,6 +81,17 @@ class DiagActivity : AppCompatActivity() {
             append("\n关键词: ").append(Prefs.getKeywords(this@DiagActivity))
             val extra = Prefs.getExtraPkgs(this@DiagActivity)
             if (extra.isNotBlank()) append("\n额外监听包名: ").append(extra)
+
+            val latestMsg = SmsStore.latestWithin(this@DiagActivity, 600_000)
+            if (latestMsg == null) {
+                append("\n短信库近 10 分钟: 无新记录 ← 通知里的消息没进短信库，无法回读原文")
+            } else {
+                append("\n短信库最新: ").append(timeFormat.format(Date(latestMsg.date)))
+                    .append(' ').append(latestMsg.address)
+                    .append(' ').append(latestMsg.body.take(30))
+                if (Redaction.isMasked(latestMsg.body)) append("（也是脱敏内容）")
+            }
+
             if (unknown.isEmpty()) {
                 append("\n未识别通知: 无")
             } else {
