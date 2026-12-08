@@ -19,49 +19,57 @@ class SmsReceiver : BroadcastReceiver() {
         if (!Prefs.isEnabled(context)) return
 
         val webhook = Prefs.getWebhook(context)
-        val keywords = Prefs.getKeywords(context)
-            .split(',', '，', '\n', ';', '；')
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
+        val keywordRaw = Prefs.getKeywords(context)
+        val keywords = KeywordMatcher.parse(keywordRaw)
 
-        val messages = Telephony.Sms.Intents.getMessagesFromIntent(intent) ?: return
-        for (sms in messages) {
-            val body = sms.messageBody ?: continue
-            val sender = sms.displayOriginatingAddress ?: "未知号码"
+        val parts = Telephony.Sms.Intents.getMessagesFromIntent(intent) ?: return
+        if (parts.isEmpty()) return
 
-            val hitKeyword = if (keywords.isEmpty()) null
-            else keywords.firstOrNull { body.contains(it, ignoreCase = true) }
+        // 长短信会被拆成多段，必须先合并正文再匹配：
+        // 否则关键词跨段、或关键词只出现在非首段，都会被判成未命中；命中时也只会转发片段。
+        val body = parts.mapNotNull { it.messageBody }.joinToString("").trim()
+        if (body.isEmpty()) return
+        val first = parts.firstOrNull()
+        val sender = first?.displayOriginatingAddress
+            ?: first?.originatingAddress
+            ?: "未知号码"
+        val smsTime = first?.timestampMillis ?: System.currentTimeMillis()
 
-            if (keywords.isNotEmpty() && hitKeyword == null) {
-                ForwardLog.add(
-                    context, sms.timestampMillis, sender, body,
-                    ForwardLog.STATUS_SKIPPED, "未命中关键词，未转发"
-                )
-                continue
-            }
+        val hitKeyword = KeywordMatcher.hit(keywords, sender, body)
 
-            if (webhook.isBlank()) {
-                ForwardLog.add(
-                    context, sms.timestampMillis, sender, body,
-                    ForwardLog.STATUS_FAILED, "未配置 Webhook，未转发"
-                )
-                continue
-            }
-
-            if (Prefs.isDuplicate(context, body)) {
-                Log.d(TAG, "duplicate sms skipped (notification path already forwarded)")
-                continue
-            }
-            Prefs.markForwarded(context, body)
-
-            val detail = if (hitKeyword == null) "未设置关键词，全部转发" else "命中关键词: $hitKeyword"
-            val logId = ForwardLog.add(
-                context, sms.timestampMillis, sender, body,
-                ForwardLog.STATUS_PENDING, "$detail（来源: 短信广播）"
+        if (keywords.isNotEmpty() && hitKeyword == null) {
+            ForwardLog.add(
+                context, smsTime, sender, body,
+                ForwardLog.STATUS_SKIPPED, "未命中关键词，未转发（关键词: $keywordRaw）"
             )
-            val content = WebhookSender.formatMessage(sender, body, sms.timestampMillis)
-            WebhookSender.enqueue(context, webhook, content, logId)
-            Log.d(TAG, "matched sms from $sender, queued logId=$logId")
+            return
         }
+
+        if (webhook.isBlank()) {
+            ForwardLog.add(
+                context, smsTime, sender, body,
+                ForwardLog.STATUS_FAILED, "未配置 Webhook，未转发"
+            )
+            return
+        }
+
+        if (Prefs.isDuplicate(context, body)) {
+            Log.d(TAG, "duplicate sms skipped (notification path already forwarded)")
+            return
+        }
+        Prefs.markForwarded(context, body)
+
+        val detail = if (hitKeyword == null) {
+            "未设置关键词，全部转发（来源: 短信广播）"
+        } else {
+            "命中关键词: $hitKeyword（来源: 短信广播）"
+        }
+        val logId = ForwardLog.add(
+            context, smsTime, sender, body,
+            ForwardLog.STATUS_PENDING, detail
+        )
+        val content = WebhookSender.formatMessage(sender, body, smsTime)
+        WebhookSender.enqueue(context, webhook, content, logId)
+        Log.d(TAG, "matched sms from $sender, queued logId=$logId")
     }
 }
