@@ -58,6 +58,13 @@ class SmsReceiver : BroadcastReceiver() {
             return
         }
         Prefs.markForwarded(context, body)
+        // 与短信库轮询共用同一套行指纹：date|address|body。
+        // 广播的 timestampMillis / 号码 / 合并正文通常与短信库行一致，
+        // 标记后轮询再读到同一条会直接跳过，避免重复转发。
+        Prefs.markForwardedFp(
+            context,
+            "${smsTime}|${sender}|${body.take(80)}".hashCode().toString()
+        )
 
         val detail = if (hitKeyword == null) {
             "未设置关键词，全部转发（来源: 短信广播）"
