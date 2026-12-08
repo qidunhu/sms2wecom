@@ -106,6 +106,12 @@
             android:layout_height="wrap_content"
             android:text="诊断与补发（收不到短信时用）" />
 
+        <Button
+            android:id="@+id/btnSetDefaultSms"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="设为默认短信应用（拿到未脱敏验证码）" />
+
         <TextView
             android:id="@+id/tvStatus"
             android:layout_width="match_parent"
@@ -120,6 +126,6 @@
             android:paddingTop="24dp"
             android:textSize="12sp"
             android:textColor="#888888"
-            android:text="HyperOS 无人值守必做：1) 权限里允许短信（读取+接收，设为始终允许）；2) 自启动开启、电池不优化；3) 通知使用权开启；4) 短信App→设置→隐私设置→关闭「验证码安全保护」；5) 设置→通知与控制中心→锁屏通知→显示全部通知内容，并关闭「敏感通知处理」。否则锁屏时系统会把验证码变成星号，通知通道拿不到真码。" />
+            android:text="无人值守必做：1) 权限里允许短信（读取+接收）；2) 自启动开启、电池不优化；3) 通知使用权开启；4) 小米在 设置→应用管理→本应用→其他权限 里允许「读取通知类短信」（不是短信App里的开关）；5) 点上方【设为默认短信应用】，走 SMS_DELIVER 拿未脱敏原文，锁屏也无需解锁。设为默认后本应用会自动把短信写入系统短信库，不影响在短信App里查看。" />
     </LinearLayout>
 </ScrollView>
