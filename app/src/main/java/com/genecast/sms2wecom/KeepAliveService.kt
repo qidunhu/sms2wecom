@@ -25,7 +25,33 @@ class KeepAliveService : Service() {
         super.onCreate()
         createChannel()
         startForeground(NOTIFICATION_ID, buildNotification())
+        startSmsPoller()
     }
+
+    /** 短信库轮询兜底：广播被 ROM 拦掉、或通知被脱敏时，仍能把新短信捞出来转发 */
+    private fun startSmsPoller() {
+        if (poller != null) return
+        poller = Thread {
+            while (!Thread.currentThread().isInterrupted) {
+                try {
+                    SmsStore.pollOnce(applicationContext)
+                } catch (e: Exception) {
+                    android.util.Log.e("Sms2WeCom", "poll failed", e)
+                }
+                try {
+                    Thread.sleep(8000)
+                } catch (e: InterruptedException) {
+                    return@Thread
+                }
+            }
+        }.apply {
+            isDaemon = true
+            name = "sms-poller"
+            start()
+        }
+    }
+
+    private var poller: Thread? = null
 
     private val main = Handler(Looper.getMainLooper())
     private var monitoring = false
@@ -95,6 +121,8 @@ class KeepAliveService : Service() {
 
     override fun onDestroy() {
         stopMonitoring()
+        poller?.interrupt()
+        poller = null
         super.onDestroy()
     }
 
