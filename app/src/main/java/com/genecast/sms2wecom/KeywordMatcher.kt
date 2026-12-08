@@ -28,3 +28,18 @@ object KeywordMatcher {
         return keywords.firstOrNull { haystack.contains(it, ignoreCase = true) }
     }
 }
+
+/**
+ * 识别通知里的脱敏文本：系统会把验证码替换成 ****** / ＊＊＊＊ / ••••。
+ * 这类内容不能直接转发，否则同事拿到的是星号。
+ */
+object Redaction {
+    private val MASK = Regex("[*＊•●]{3,}")
+    private val GROUP_PREFIX = Regex("^\\[\\d+条]\\s*")
+
+    fun isMasked(text: String): Boolean = MASK.containsMatchIn(text)
+
+    /** 去掉通知标题里的 "[2条]" 之类分组前缀 */
+    fun cleanNotificationBody(raw: String): String =
+        raw.replace(GROUP_PREFIX, "").trim()
+}
