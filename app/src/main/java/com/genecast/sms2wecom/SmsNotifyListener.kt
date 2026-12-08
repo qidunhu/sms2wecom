@@ -24,12 +24,19 @@ class SmsNotifyListener : NotificationListenerService() {
             "com.hihonor.mms",
             "com.huawei.mms"
         )
+
+        // 这些包的通知绝不能被转发，否则会把转发结果再转发一次，形成死循环
+        private val BLOCKED_PKGS = setOf(
+            "com.tencent.wework",
+            "com.tencent.mm",
+            "com.tencent.wework.local"
+        )
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         val notification = sbn?.notification ?: return
         val pkg = sbn.packageName ?: return
-        if (pkg !in SMS_PACKAGES) return
+        if (pkg == packageName || pkg in BLOCKED_PKGS) return
         if (!Prefs.isEnabled(this)) return
 
         val extras = notification.extras ?: return
@@ -53,6 +60,19 @@ class SmsNotifyListener : NotificationListenerService() {
 
         // 发件人通常落在通知标题上，标题与正文任一命中即转发
         val hitKeyword = KeywordMatcher.hit(keywords, title, body)
+
+        // 包名白名单：内置短信包 + 用户在主界面填写的额外包名（5G消息/RCS 可能不在内置列表里）
+        val allowed = buildSet {
+            addAll(SMS_PACKAGES)
+            addAll(KeywordMatcher.parse(Prefs.getExtraPkgs(this@SmsNotifyListener)))
+        }
+        if (pkg !in allowed) {
+            if (keywords.isNotEmpty() && hitKeyword != null) {
+                Prefs.noteUnknownNotify(this, pkg, title, body)
+            }
+            return
+        }
+
         if (keywords.isNotEmpty() && hitKeyword == null) return
 
         val webhook = Prefs.getWebhook(this)
