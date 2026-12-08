@@ -51,10 +51,7 @@ class DiagActivity : AppCompatActivity() {
     }
 
     private fun render() {
-        keywords = Prefs.getKeywords(this)
-            .split(',', '，', '\n', ';', '；')
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
+        keywords = KeywordMatcher.parse(Prefs.getKeywords(this))
 
         val smsPerm = granted(Manifest.permission.RECEIVE_SMS)
         val readPerm = granted(Manifest.permission.READ_SMS)
@@ -131,7 +128,7 @@ class DiagActivity : AppCompatActivity() {
     }
 
     private fun buildRow(r: Row): LinearLayout {
-        val matched = keywords.firstOrNull { r.body.contains(it, ignoreCase = true) }
+        val matched = KeywordMatcher.hit(keywords, r.address, r.body)
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, 14, 0, 14)
@@ -179,7 +176,7 @@ class DiagActivity : AppCompatActivity() {
             Toast.makeText(this, "请先在主界面配置 Webhook 并保存", Toast.LENGTH_LONG).show()
             return
         }
-        val matched = keywords.firstOrNull { r.body.contains(it, ignoreCase = true) }
+        val matched = KeywordMatcher.hit(keywords, r.address, r.body)
         val detail = if (matched != null) "手动补发，命中关键词: $matched" else "手动补发（未命中关键词）"
         val logId = ForwardLog.add(
             this, r.date, r.address, r.body, ForwardLog.STATUS_PENDING, detail
