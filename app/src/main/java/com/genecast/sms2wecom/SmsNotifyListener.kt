@@ -8,7 +8,7 @@ import android.util.Log
 /**
  * 兜底通道：部分机型（含 HyperOS）会把短信以「5G消息 / 智能短信」形式呈现，
  * 这类消息不触发 SMS_RECEIVED 广播，只能通过通知监听拿到正文。
- * 与短信广播共用关键词、Webhook 和转发记录，30 秒内同内容自动去重。
+ * 与短信广播共用关键词规则、Webhook 和转发记录，30 秒内同内容自动去重。
  */
 class SmsNotifyListener : NotificationListenerService() {
     companion object {
@@ -34,21 +34,25 @@ class SmsNotifyListener : NotificationListenerService() {
 
         val extras = notification.extras ?: return
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty().trim()
-        val text = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()
-            ?: extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
-            ?: return
 
-        val body = text.trim()
+        // 通知里的正文可能被拆到 BIG_TEXT / TEXT_LINES / TEXT 三处，全部合并后再匹配
+        val body = buildString {
+            extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.forEach { line ->
+                val s = line?.toString()?.trim().orEmpty()
+                if (s.isNotEmpty() && !contains(s)) append(s).append('\n')
+            }
+            val big = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.trim()
+            if (!big.isNullOrEmpty() && !contains(big)) append(big).append('\n')
+            val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim()
+            if (!text.isNullOrEmpty() && !contains(text)) append(text).append('\n')
+        }.trim()
         if (body.isEmpty()) return
 
-        val keywords = Prefs.getKeywords(this)
-            .split(',', '，', '\n', ';', '；')
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
-        val haystack = "$title $body"
-        val hitKeyword = if (keywords.isEmpty()) null
-        else keywords.firstOrNull { haystack.contains(it, ignoreCase = true) }
+        val keywordRaw = Prefs.getKeywords(this)
+        val keywords = KeywordMatcher.parse(keywordRaw)
 
+        // 发件人通常落在通知标题上，标题与正文任一命中即转发
+        val hitKeyword = KeywordMatcher.hit(keywords, title, body)
         if (keywords.isNotEmpty() && hitKeyword == null) return
 
         val webhook = Prefs.getWebhook(this)
@@ -61,7 +65,11 @@ class SmsNotifyListener : NotificationListenerService() {
         Prefs.markForwarded(this, body)
 
         val sender = title.ifBlank { "短信通知" }
-        val detailText = if (hitKeyword == null) "通知监听转发（未设关键词）" else "命中关键词: $hitKeyword（来源: 通知监听）"
+        val detailText = if (hitKeyword == null) {
+            "未设置关键词，全部转发（来源: 通知监听）"
+        } else {
+            "命中关键词: $hitKeyword（来源: 通知监听）"
+        }
         val logId = ForwardLog.add(
             this, System.currentTimeMillis(), sender, body,
             ForwardLog.STATUS_PENDING, detailText
