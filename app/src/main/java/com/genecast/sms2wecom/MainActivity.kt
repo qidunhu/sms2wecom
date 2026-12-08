@@ -13,13 +13,18 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
     private lateinit var etWebhook: EditText
     private lateinit var etKeywords: EditText
     private lateinit var etBatteryThreshold: EditText
     private lateinit var tvStatus: TextView
+    private val timeFormat = SimpleDateFormat("MM-dd HH:mm", Locale.getDefault())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -42,6 +47,9 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnBattery).setOnClickListener { openBatterySettings() }
         findViewById<Button>(R.id.btnLog).setOnClickListener {
             startActivity(Intent(this, LogActivity::class.java))
+        }
+        findViewById<Button>(R.id.btnDiag).setOnClickListener {
+            startActivity(Intent(this, DiagActivity::class.java))
         }
 
         refreshStatus()
@@ -74,8 +82,8 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "请先填写 Webhook URL", Toast.LENGTH_SHORT).show()
             return
         }
-        val time = WebhookSender.formatTime(System.currentTimeMillis())
-        val content = "【测试消息】\n短信转发配置成功，时间: $time"
+        // 与真实转发使用同一套模板，便于核对渲染效果
+        val content = WebhookSender.formatMessage("测试消息", "短信转发配置成功", System.currentTimeMillis())
         val testButton = findViewById<Button>(R.id.btnTest)
         testButton.isEnabled = false
         Thread {
@@ -135,10 +143,17 @@ class MainActivity : AppCompatActivity() {
         val smsOk = ContextCompat.checkSelfPermission(this, Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED
         val webhook = Prefs.getWebhook(this)
         val (sent, failed) = ForwardLog.todayCounts(this)
+        val bcastCount = Prefs.broadcastCount(this)
+        val bcastLast = Prefs.broadcastLast(this)
+        val notifyAccess = NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)
         tvStatus.text = buildString {
             append("短信权限: ").append(if (smsOk) "已授予" else "未授予\n需要点击【申请权限】手动开启").append('\n')
             append("Webhook: ").append(if (webhook.isBlank()) "未配置" else "已配置 (${webhook.take(40)}...)").append('\n')
             append("关键词: ").append(Prefs.getKeywords(this@MainActivity)).append('\n')
+            append("短信广播: ").append(if (bcastCount == 0) "从未收到（权限或 5G消息问题）" else "已收到 $bcastCount 次")
+            if (bcastLast > 0) append("，最后 ").append(timeFormat.format(Date(bcastLast)))
+            append('\n')
+            append("通知监听: ").append(if (notifyAccess) "已开启" else "未开启（5G消息必开）").append('\n')
             append("近 24 小时: 成功 ").append(sent).append(" 条 / 失败 ").append(failed).append(" 条")
         }
     }
