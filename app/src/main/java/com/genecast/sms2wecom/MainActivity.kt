@@ -23,6 +23,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var etWebhook: EditText
     private lateinit var etKeywords: EditText
     private lateinit var etBatteryThreshold: EditText
+    private lateinit var etExtraPkgs: EditText
     private lateinit var tvStatus: TextView
     private val timeFormat = SimpleDateFormat("MM-dd HH:mm", Locale.getDefault())
 
@@ -33,6 +34,7 @@ class MainActivity : AppCompatActivity() {
         etWebhook = findViewById(R.id.etWebhook)
         etKeywords = findViewById(R.id.etKeywords)
         etBatteryThreshold = findViewById(R.id.etBatteryThreshold)
+        etExtraPkgs = findViewById(R.id.etExtraPkgs)
         Prefs.batteryThreshold(this).takeIf { it > 0 }?.let {
             etBatteryThreshold.setText(it.toString())
         }
@@ -40,6 +42,7 @@ class MainActivity : AppCompatActivity() {
 
         etWebhook.setText(Prefs.getWebhook(this))
         etKeywords.setText(Prefs.getKeywords(this))
+        etExtraPkgs.setText(Prefs.getExtraPkgs(this))
 
         findViewById<Button>(R.id.btnSave).setOnClickListener { saveConfig() }
         findViewById<Button>(R.id.btnTest).setOnClickListener { testWebhook() }
@@ -71,6 +74,7 @@ class MainActivity : AppCompatActivity() {
         Prefs.configureBattery(this, threshold, etWebhook.text.toString().trim())
         Prefs.setWebhook(this, etWebhook.text.toString())
         Prefs.setKeywords(this, etKeywords.text.toString())
+        Prefs.setExtraPkgs(this, etExtraPkgs.text.toString())
         startKeepAlive()
         Toast.makeText(this, "配置已保存", Toast.LENGTH_SHORT).show()
         refreshStatus()
