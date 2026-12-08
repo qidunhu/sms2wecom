@@ -120,6 +120,6 @@
             android:paddingTop="24dp"
             android:textSize="12sp"
             android:textColor="#888888"
-            android:text="HyperOS 必做三项：1) 权限里允许短信；2) 设置→应用设置→应用管理→本应用→自启动 开启；3) 通知使用权开启（5G消息靠这条转发）。" />
+            android:text="HyperOS 必做四项：1) 权限里允许短信；2) 自启动开启；3) 通知使用权开启；4) 短信App→设置→隐私设置→关闭「验证码安全保护」，否则验证码会被系统变成星号。" />
     </LinearLayout>
 </ScrollView>
