@@ -16,6 +16,7 @@ object Prefs {
     private const val LAST_FWD_TS = "last_fwd_ts"
     private const val EXTRA_PKGS = "extra_pkgs"
     private const val UNKNOWN_NOTIFY = "unknown_notify"
+    private const val FWD_FP = "fwd_fp"
 
     private fun sp(context: Context) = context.getSharedPreferences(NAME, Context.MODE_PRIVATE)
 
@@ -87,6 +88,43 @@ object Prefs {
             putString(LAST_FWD_BODY, text.take(300))
             putLong(LAST_FWD_TS, System.currentTimeMillis())
         }
+    }
+
+    // ---- 已转发指纹：按短信库行去重，避免轮询把同一条反复转发 ----
+
+    fun isForwardedFp(context: Context, fp: String): Boolean {
+        val array = fpArray(context)
+        for (i in 0 until array.length()) {
+            val o = array.getJSONObject(i)
+            if (o.optString("fp") == fp) return true
+        }
+        return false
+    }
+
+    fun markForwardedFp(context: Context, fp: String) {
+        val now = System.currentTimeMillis()
+        val array = fpArray(context)
+        val merged = org.json.JSONArray()
+        merged.put(
+            org.json.JSONObject().apply {
+                put("fp", fp)
+                put("ts", now)
+            }
+        )
+        for (i in 0 until array.length()) {
+            val o = array.getJSONObject(i)
+            if (o.optString("fp") == fp) continue
+            if (now - o.optLong("ts", 0L) > 24 * 3600_000L) continue
+            if (merged.length() >= 50) break
+            merged.put(o)
+        }
+        sp(context).edit { putString(FWD_FP, merged.toString()) }
+    }
+
+    private fun fpArray(context: Context): org.json.JSONArray = try {
+        org.json.JSONArray(sp(context).getString(FWD_FP, null) ?: "[]")
+    } catch (e: Exception) {
+        org.json.JSONArray()
     }
 
     private fun normalize(s: String): String =
