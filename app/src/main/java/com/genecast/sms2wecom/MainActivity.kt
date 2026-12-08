@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.provider.Telephony
 import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
@@ -54,6 +55,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnDiag).setOnClickListener {
             startActivity(Intent(this, DiagActivity::class.java))
         }
+        findViewById<Button>(R.id.btnSetDefaultSms).setOnClickListener { requestDefaultSms() }
 
         refreshStatus()
         requestPermissionsIfNeeded()
@@ -130,6 +132,22 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * 引导用户把本应用设为默认短信应用。
+     * 设为默认后才能收到 SMS_DELIVER —— 短信到达 Telephony 层的第一手广播，
+     * 早于通知脱敏与短信库权限过滤，可拿到未脱敏的验证码原文，且不需要解锁手机。
+     */
+    private fun requestDefaultSms() {
+        try {
+            val intent = Intent(Telephony.Sms.Intents.ACTION_CHANGE_DEFAULT).apply {
+                putExtra(Telephony.Sms.Intents.EXTRA_PACKAGE_NAME, packageName)
+            }
+            startActivity(intent)
+        } catch (e: Exception) {
+            Toast.makeText(this, "无法打开默认短信应用设置：${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun startKeepAlive() {
         try {
             ContextCompat.startForegroundService(this, Intent(this, KeepAliveService::class.java))
@@ -150,14 +168,17 @@ class MainActivity : AppCompatActivity() {
         val bcastCount = Prefs.broadcastCount(this)
         val bcastLast = Prefs.broadcastLast(this)
         val notifyAccess = NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)
+        val isDefault = SmsReceiver.isDefaultSmsApp(this)
         tvStatus.text = buildString {
             append("短信权限: ").append(if (smsOk) "已授予" else "未授予\n需要点击【申请权限】手动开启").append('\n')
+            append("默认短信应用: ").append(if (isDefault) "已设为（可拿到未脱敏原文）" else "否 ← 点下方【设为默认短信应用】").append('\n')
+            append("小米「读取通知类短信」: 需在 设置→应用管理→本应用→其他权限 里允许").append('\n')
             append("Webhook: ").append(if (webhook.isBlank()) "未配置" else "已配置 (${webhook.take(40)}...)").append('\n')
             append("关键词: ").append(Prefs.getKeywords(this@MainActivity)).append('\n')
-            append("短信广播: ").append(if (bcastCount == 0) "从未收到（权限或 5G消息问题）" else "已收到 $bcastCount 次")
+            append("短信到达: ").append(if (bcastCount == 0) "从未收到" else "已收到 $bcastCount 次")
             if (bcastLast > 0) append("，最后 ").append(timeFormat.format(Date(bcastLast)))
             append('\n')
-            append("通知监听: ").append(if (notifyAccess) "已开启" else "未开启（5G消息必开）").append('\n')
+            append("通知监听: ").append(if (notifyAccess) "已开启" else "未开启").append('\n')
             append("近 24 小时: 成功 ").append(sent).append(" 条 / 失败 ").append(failed).append(" 条")
         }
     }
